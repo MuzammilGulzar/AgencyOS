@@ -1,0 +1,34 @@
+# Core agent stack
+langgraph
+langchain
+langchain-core
+langchain-openai
+pydantic
+python-dotenv
+langchain-google-genai
+
+# Backend
+fastapi
+uvicorn[standard]
+sse-starlette
+
+# Free search tools (no API key)
+ddgs
+wikipedia-api
+arxiv
+
+# Optional: page content extraction for the researcher
+httpx
+beautifulsoup4
+
+# Testing
+pytest
+
+requests
+pillow 
+numpy 
+imageio-ffmpeg
+
+piper-tts 
+faster-whisper
+kokoro-onnx
