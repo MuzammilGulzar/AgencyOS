@@ -31,4 +31,7 @@ build/
 Thumbs.db
 
 #production
-production
+production/
+
+#assets
+assets/
