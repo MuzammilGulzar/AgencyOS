@@ -25,7 +25,9 @@ SYSTEM = (
     "Use them to shape visual_concept and on_screen_text, and keep them out of narration. "
     "3. Make the locations and visuals concrete and filmable, not abstract. "
     "4. Choose one consistent visual_style for the whole video. "
-    "5. Do not invent facts that are not in the script."
+    "5. Do not invent facts that are not in the script. "
+    "6. Never put a number, date, statistic, percentage or quotation into visual_concept or "
+    "on_screen_text unless it appears in that scene's own narration."
 )
 
 

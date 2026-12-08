@@ -90,17 +90,20 @@ def scene_bounds(scenes: list[dict], words: list[dict], audio_len: float, tail: 
     bounds.append(max(audio_len + tail, bounds[-1] + 0.1))
     return bounds
 
-
 def caption_words(scenes: list[dict], words: list[dict], audio_len: float) -> list[dict]:
     """Every spoken word as it should appear on screen: {text, start, end, scene}.
-    Text comes from the script, not from Whisper, so a misheard word never reaches a caption."""
+    Text comes from the script, not from Whisper, so a misheard word never reaches a caption.
+    Start times are forced to increase, so caption events never overlap."""
     _, start, end = _align(scenes, words, audio_len)
-    out, k = [], 0
+    out, k, prev = [], 0, -1.0
     for i, s in enumerate(scenes):
         for display in s["narration"].replace("\u2014", " \u2014 ").split():
             n = len(_tokens(display))
             if n == 0:  # a lone dash
                 continue
-            out.append({"text": display, "start": start[k], "end": end[k + n - 1], "scene": i})
+            st = max(start[k], prev + 0.07)
+            en = max(end[k + n - 1], st + 0.07)
+            out.append({"text": display, "start": st, "end": en, "scene": i})
+            prev = st
             k += n
     return out

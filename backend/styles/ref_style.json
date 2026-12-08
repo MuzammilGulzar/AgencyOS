@@ -2,13 +2,17 @@
   "name": "ref_style",
   "aspect": "9:16",
   "caption_style": "ref",
+  "language": "en",
+  "fact_check": { "strict": false, "max_repairs": 1 },
   "script": {
-    "words_target": 160,
-    "avg_sentence_words": 5,
-    "max_sentence_words": 11,
-    "tone": "punchy, confident and direct; plain spoken words; every sentence lands one point"
+    "words_target": 150,
+    "avg_sentence_words": 10,
+    "min_sentence_words": 3,
+    "max_sentence_words": 20,
+    "tone": "clear, confident and direct; plain spoken words; each sentence lands one point",
+    "structure": "Open with a hook that raises a question or a surprising fact. Then build the explanation in a logical order, each step leading to the next. Finish with the single most important takeaway."
   },
-  "voice": { "pause_between_sentences_sec": 0.45 },
+  "voice": { "pause_between_sentences_sec": 0.35 },
   "pacing": {
     "scenes": "12 to 16",
     "beat_words": "8 to 14",
