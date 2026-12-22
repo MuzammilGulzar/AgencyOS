@@ -1,7 +1,7 @@
 from langchain_core.messages import HumanMessage, SystemMessage
 
 from ..core.llm import get_llm
-from ..graph.video_models import ScoutPlan
+from ..graph.video_models import ClipRequest, ScoutPlan
 
 SYSTEM = (
     "You are a footage scout for a video editor. For each scene, write search queries for a "
@@ -32,3 +32,15 @@ def plan_footage(data: dict) -> ScoutPlan:
     return get_llm().with_structured_output(ScoutPlan).invoke(
         [SystemMessage(content=SYSTEM), HumanMessage(content="\n".join(lines))]
     )
+
+def plan_footage_for(data: dict, beats: list) -> ScoutPlan:
+    """Search stock only for beats the planner gave `footage`; every other scene is marked abstract."""
+    want = {b.scene_number: b for b in beats if b.visual == "footage"}
+    out = [ClipRequest(scene_number=s["number"], queries=[], is_abstract=True)
+           for s in data["scenes"] if s["number"] not in want]
+    if want:
+        sub = {**data, "scenes": [dict(s, visual_concept=f"{s['visual_concept']} | Must show: "
+                                       f"{want[s['number']].explains}")
+                                  for s in data["scenes"] if s["number"] in want]}
+        out += plan_footage(sub).scenes
+    return ScoutPlan(scenes=sorted(out, key=lambda r: r.scene_number))

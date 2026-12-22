@@ -1,3 +1,4 @@
+import os
 import subprocess
 import wave
 from pathlib import Path
@@ -35,7 +36,7 @@ def synth_pad(duration: float) -> np.ndarray:
     return out / (np.max(np.abs(out)) or 1) * 0.5
 
 
-def make_whoosh(length: float = 0.5) -> np.ndarray:
+def make_whoosh(length: float = 0.4) -> np.ndarray:
     n = int(length * SR)
     noise = np.random.default_rng(7).standard_normal(n)
     a = 1 - np.exp(-2 * np.pi * np.geomspace(250, 7000, n) / SR)  # low-pass opens up: the "sweep"
@@ -45,6 +46,17 @@ def make_whoosh(length: float = 0.5) -> np.ndarray:
         y[i] = prev
     x = np.linspace(0, 1, n)
     y *= np.where(x < 0.6, (x / 0.6) ** 2, ((1 - x) / 0.4) ** 2)
+    y *= np.minimum(1.0, np.minimum(x, 1 - x) / 0.08)   # starts and ends at exactly zero: no click
+    return y / (np.max(np.abs(y)) or 1)
+
+
+def make_tick(length: float = 0.16) -> np.ndarray:
+    """A soft 'pop' that marks a step appearing on screen: a short falling tone with a quick decay."""
+    n = int(length * SR)
+    t = np.arange(n) / SR
+    freq = 760 * np.exp(-t * 7)                     # pitch drops a little, like a bubble pop
+    y = np.sin(2 * np.pi * np.cumsum(freq) / SR) + 0.35 * np.sin(2 * np.pi * np.cumsum(freq * 2) / SR)
+    y *= np.exp(-t * 28) * np.clip(t / 0.004, 0, 1)  # fast attack, fast decay
     return y / (np.max(np.abs(y)) or 1)
 
 
@@ -58,16 +70,19 @@ def load_music(duration: float) -> np.ndarray:
     n = int(duration * SR)
     files = sorted(p for p in MUSIC_DIR.glob("*") if p.suffix.lower() in {".mp3", ".wav", ".m4a", ".ogg", ".flac"}) \
         if MUSIC_DIR.exists() else []
-    if not files:
-        return synth_pad(duration)
+    if not files:  # no music file in assets/music: silence, not the synthetic pad (set MUSIC=synth to bring it back)
+        return synth_pad(duration) if os.environ.get("MUSIC") == "synth" else np.zeros(n)
     x = _decode(files[0])
     x = np.tile(x, int(np.ceil(n / len(x))))[:n]
     return x / (np.max(np.abs(x)) or 1) * 0.5
 
 
 def build_bed(out_path: Path, duration: float, cut_times: list[float],
-              music_gain: float = 0.35, sfx_gain: float = 0.25, sfx_every: int = 2) -> Path:
-    """Music plus whooshes on the cuts, as one mono WAV. The assembler ducks it under the voice."""
+              music_gain: float = 0.35, sfx_gain: float = 0.10, sfx_every: int = 1,
+              ticks: list[float] | None = None, tick_gain: float = 0.14) -> Path:
+    """Music plus a soft whoosh at each change of story part, as one mono WAV. The assembler ducks it under the voice.
+    cut_times: only the moments worth a sound (the assembler passes the part changes, not every cut).
+    ticks: the old 'pop' on every step. Off unless asked for: it was the most disliked sound in the videos."""
     n = int(duration * SR)
     bed = np.zeros(n)
     music = load_music(duration)[:n]
@@ -76,8 +91,15 @@ def build_bed(out_path: Path, duration: float, cut_times: list[float],
     whoosh = make_whoosh()
     for i, t in enumerate(cut_times):
         start = int((t - 0.3) * SR)  # the whoosh peaks right on the cut
-        if i % sfx_every == 0 and start >= 0 and start + len(whoosh) <= n:
+        if sfx_gain > 0 and sfx_every > 0 and i % sfx_every == 0 and start >= 0 and start + len(whoosh) <= n:
             bed[start : start + len(whoosh)] += whoosh * sfx_gain
+
+    tick, last = make_tick(), -1.0
+    for t in sorted(ticks or [])[:80] if tick_gain > 0 else []:  # one soft pop per step that appears, never two on top of each other
+        start = int((t - 0.02) * SR)
+        if t - last >= 0.18 and start >= 0 and start + len(tick) <= n:
+            bed[start : start + len(tick)] += tick * tick_gain
+            last = t
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
     pcm = (np.clip(bed, -1, 1) * 32767).astype(np.int16)

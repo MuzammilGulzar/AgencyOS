@@ -1,117 +1,3 @@
-# import subprocess
-# from pathlib import Path
-
-# import imageio_ffmpeg
-
-# from ..motion.render import SIZES, render_scene
-# from ..services.captions import STYLES
-
-# FFMPEG = imageio_ffmpeg.get_ffmpeg_exe()
-# FPS = 30
-
-# BASE_PARAMS = {
-#     "headline": "", "subline": "", "number_start": 0, "number_end": 0,
-#     "prefix": "", "suffix": "", "bullets": [], "labels": [], "values": [],
-# }
-
-
-# def _run(cmd: list[str]) -> None:
-#     r = subprocess.run(cmd, capture_output=True, text=True)
-#     if r.returncode != 0:
-#         raise RuntimeError(r.stderr[-800:])
-
-
-# def has_filter(name: str) -> bool:
-#     out = subprocess.run([FFMPEG, "-hide_banner", "-filters"], capture_output=True, text=True).stdout
-#     return f" {name} " in out
-
-
-# def _filter_path(p) -> str:
-#     """Make a path safe inside an FFmpeg filter string (Windows drive colons need escaping)."""
-#     p = Path(p).resolve()
-#     try:
-#         return p.relative_to(Path.cwd().resolve()).as_posix()
-#     except ValueError:
-#         return p.as_posix().replace(":", "\\:")
-
-
-# def _stock_segment(clip_file: str, duration: float, size: tuple, out: Path) -> None:
-#     W, H = size
-#     _run([
-#         FFMPEG, "-y", "-loglevel", "error",
-#         "-stream_loop", "-1", "-i", str(clip_file),  # loops the clip if it is too short
-#         "-t", f"{duration:.2f}",
-#         "-vf", f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},setsar=1,fps={FPS}",
-#         "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", str(out),
-#     ])
-
-
-# def _fallback_spec(scene: dict) -> dict:
-#     return {"template": "title_card", "headline": scene.get("on_screen_text") or scene["title"], "subline": ""}
-
-
-# def build_segments(data: dict, seg_dir: Path, theme: str, preview: bool) -> list[Path]:
-#     aspect = data["aspect_ratio"]
-#     W, H = SIZES[aspect]
-#     if preview:
-#         W, H = W // 2, H // 2
-#     seg_dir.mkdir(parents=True, exist_ok=True)
-
-#     paths = []
-#     for s in data["scenes"]:
-#         out = seg_dir / f"scene_{s['number']}.mp4"
-#         clip = s.get("clip")
-#         if clip and Path(clip["file"]).exists():
-#             _stock_segment(clip["file"], s["duration_sec"], (W, H), out)
-#             kind = "stock"
-#         else:
-#             spec = (s.get("graphic") or {}).get("spec") or _fallback_spec(s)
-#             render_scene(spec["template"], {**BASE_PARAMS, **spec}, s["duration_sec"],
-#                          aspect, out, theme=theme, preview=preview)
-#             kind = spec["template"]
-#         print(f"  scene {s['number']:>2}: {kind} ({s['duration_sec']}s)", flush=True)
-#         paths.append(out)
-#     return paths
-
-
-# def assemble(data: dict, out_path: Path, ass_file: Path | None, style: str = "shorts",
-#              preview: bool = True) -> Path:
-#     out_path = Path(out_path)
-#     out_path.parent.mkdir(parents=True, exist_ok=True)
-#     if ass_file and not has_filter("ass"):
-#         raise RuntimeError("This FFmpeg build cannot burn ASS captions (no 'ass' filter). "
-#                            "Tell me, and we will draw captions with Pillow instead.")
-
-#     seg_dir = out_path.parent / "segments" / ("preview" if preview else "full")
-#     segments = build_segments(data, seg_dir, STYLES[style]["theme"], preview)
-
-#     list_file = seg_dir / "list.txt"
-#     list_file.write_text(
-#         "\n".join(f"file '{p.resolve().as_posix()}'" for p in segments), encoding="utf-8")
-
-#     cmd = [FFMPEG, "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(list_file),
-#            "-i", data["audio_file"]]
-#     if ass_file:
-#         cmd += ["-vf", f"ass={_filter_path(ass_file)}"]
-#         audio = "aresample=48000,apad"
-#     if has_filter("loudnorm"):
-#         audio = "loudnorm=I=-16:TP=-1.5:LRA=11,aresample=48000,apad"
-#     cmd += ["-map", "0:v:0", "-map", "1:a:0", "-af", audio, "-t", f"{data['total_sec']:.2f}",
-#             "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
-#             "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2",
-#             "-movflags", "+faststart", str(out_path)]
-#     return out_path
-
-
-# def credits(data: dict) -> list[str]:
-#     """Attribution lines for every stock clip used (Pexels and Pixabay ask for these)."""
-#     seen = []
-#     for s in data["scenes"]:
-#         c = s.get("clip")
-#         if c and Path(c["file"]).exists() and c["credit"] not in seen:
-#             seen.append(c["credit"])
-#     return seen
-
 import subprocess
 from functools import lru_cache
 from itertools import accumulate
@@ -130,6 +16,8 @@ XFADE = 0.15  # crossfade length in seconds
 BASE_PARAMS = {
     "headline": "", "subline": "", "number_start": 0, "number_end": 0,
     "prefix": "", "suffix": "", "bullets": [], "labels": [], "values": [],
+    "layout": "none", "items": [], "items2": [], "icon": "none", "cues": [], "cues2": [],
+    "icons": [], "bg": None, "cam": "push_in", "bg_variant": 0, "carry": 0, "chip": "", "progress": None,
 }
 
 
@@ -178,11 +66,16 @@ def _stock_segment(clip_file: str, duration: float, size: tuple, out: Path) -> N
     ])
 
 
+def _chip(title: str) -> str:
+    return " ".join((title or "").split()[:3])
+
+
 def _fallback_spec(scene: dict) -> dict:
     return {"template": "title_card", "headline": scene.get("on_screen_text") or scene["title"], "subline": ""}
 
 
-def build_segments(data: dict, seg_dir: Path, theme: str, preview: bool, lens: list[float]) -> list[Path]:
+def build_segments(data: dict, seg_dir: Path, theme: str, preview: bool, lens: list[float],
+                   shifts: list[float] | None = None, chrome: bool = True) -> list[Path]:
     aspect = data["aspect_ratio"]
     W, H = SIZES[aspect]
     if preview:
@@ -190,17 +83,29 @@ def build_segments(data: dict, seg_dir: Path, theme: str, preview: bool, lens: l
     seg_dir.mkdir(parents=True, exist_ok=True)
 
     paths = []
-    for s, length in zip(data["scenes"], lens):
+    part = 0
+    for i, (s, length) in enumerate(zip(data["scenes"], lens)):
+        if i and s.get("title") != data["scenes"][i - 1].get("title"):
+            part += 1                                  # a new story part gets a new background motif
         out = seg_dir / f"scene_{s['number']}.mp4"
         clip = s.get("clip")
-        if clip and Path(clip["file"]).exists():
+        bg = s.get("bg") if s.get("bg") and Path(s["bg"]["file"]).exists() else None
+        if s.get("bg") and not bg:
+            print(f"  note: scene {s['number']}: backdrop file {s['bg']['file']} is missing; plain background used", flush=True)
+        if clip and not bg and Path(clip["file"]).exists():   # an older run without the new look: plain footage
             _stock_segment(clip["file"], length, (W, H), out)
             kind = "stock"
         else:
             spec = (s.get("graphic") or {}).get("spec") or _fallback_spec(s)
-            render_scene(spec["template"], {**BASE_PARAMS, **spec}, length, aspect, out,
-                         theme=theme, preview=preview)
-            kind = spec["template"]
+            params = {**BASE_PARAMS, **spec, "bg": bg, "cam": s.get("cam") or "push_in",
+                      "bg_variant": part,
+                      "chip": _chip(s["title"]) if chrome else "",
+                      "progress": (s["end_sec"] / data["total_sec"]) if chrome and data.get("total_sec") else None}
+            if shifts:  # a segment that starts inside a crossfade begins half a transition early
+                for k in ("cues", "cues2"):
+                    params[k] = [c + shifts[i] for c in params.get(k) or []]
+            render_scene(spec["template"], params, length, aspect, out, theme=theme, preview=preview)
+            kind = f"{s.get('look', 'graphic')}/{spec['template']}"
         print(f"  scene {s['number']:>2}: {kind} ({length:.2f}s)", flush=True)
         paths.append(out)
     return paths
@@ -229,15 +134,23 @@ def assemble(data: dict, out_path: Path, ass_file: Path | None, style: str = "sh
     lens = [dur + ((i > 0) + (i < n - 1)) * d / 2 for i, dur in enumerate(durations)] if use_xfade else durations
 
     seg_dir = out_path.parent / "segments" / ("preview" if preview else "full")
-    segments = build_segments(data, seg_dir, STYLES[style]["theme"], preview, lens)
+    shifts = [d / 2 if (use_xfade and i > 0) else 0.0 for i in range(n)]
+    segments = build_segments(data, seg_dir, STYLES[style]["theme"], preview, lens, shifts,
+                              bool((profile or {}).get("chrome", True)))
+    snd = dict((profile or {}).get("sound", {}))
+    want_ticks = bool(snd.pop("ticks", False))          # the step 'pop' is off unless the style file turns it on
+    ticks = [starts[i] + c for i, s in enumerate(scenes)
+             for c in ((s.get("graphic") or {}).get("spec", {}).get("cues") or []) +
+             ((s.get("graphic") or {}).get("spec", {}).get("cues2") or [])] if want_ticks else []
+    # a whoosh only where the story changes part (never on every cut)
+    part_starts = [starts[i] for i in range(1, n) if scenes[i].get("title") != scenes[i - 1].get("title")]
 
     inputs = []
     for p in segments:
         inputs += ["-i", str(p)]
     inputs += ["-i", data["audio_file"]]
     if polish:
-        bed = build_bed(out_path.parent / "audio" / "bed.wav", total, starts[1:],
-                        **(profile or {}).get("sound", {}))
+        bed = build_bed(out_path.parent / "audio" / "bed.wav", total, part_starts, ticks=ticks, **snd)
         inputs += ["-i", str(bed)]
 
     fc = []
@@ -288,7 +201,7 @@ def credits(data: dict) -> list[str]:
     """Attribution lines for every stock clip used (Pexels and Pixabay ask for these)."""
     seen = []
     for s in data["scenes"]:
-        c = s.get("clip")
-        if c and Path(c["file"]).exists() and c["credit"] not in seen:
-            seen.append(c["credit"])
+        for c in (s.get("clip"), s.get("bg")):
+            if c and c.get("credit") and Path(c["file"]).exists() and c["credit"] not in seen:
+                seen.append(c["credit"])
     return seen

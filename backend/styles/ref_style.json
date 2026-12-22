@@ -3,21 +3,73 @@
   "aspect": "9:16",
   "caption_style": "ref",
   "language": "en",
-  "fact_check": { "strict": false, "max_repairs": 1 },
+  "fact_check": {
+    "strict": false,
+    "max_repairs": 1
+  },
   "script": {
     "words_target": 150,
     "avg_sentence_words": 10,
     "min_sentence_words": 3,
     "max_sentence_words": 20,
+    "focus": "Build the script on one question and its answer, and spend most words on how and why, one idea per sentence. If the topic is broad, choose the one thread that explains the most instead of covering everything. Mention history or people only if the topic needs them, in one short sentence.",
     "tone": "clear, confident and direct; plain spoken words; each sentence lands one point",
-    "structure": "Open with a hook that raises a question or a surprising fact. Then build the explanation in a logical order, each step leading to the next. Finish with the single most important takeaway."
+    "structure": "One central idea, told as a story with a turn. Use at most one surprising fact, and only if the notes support it.",
+    "audience": "curious beginners aged 16 to 35 who have never studied the topic"
   },
-  "voice": { "pause_between_sentences_sec": 0.35 },
+  "voice": {
+    "pause_between_sentences_sec": 0.35
+  },
   "pacing": {
     "scenes": "12 to 16",
     "beat_words": "8 to 14",
+    "min_beat_words": 7,
     "xfade_sec": 0.3,
-    "transitions": ["slideleft", "fade", "wipeleft", "fade"]
+    "transitions": [
+      "slideleft",
+      "fade",
+      "wipeleft",
+      "fade"
+    ],
+    "piece_max_sec": 2.4,
+    "piece_min_sec": 1.2,
+    "backdrop_dim": 0.5
   },
-  "sound": { "music_gain": 0.3, "sfx_every": 2 }
+  "sound": {
+    "music_gain": 0.22,
+    "sfx_every": 1,
+    "sfx_gain": 0.1,
+    "ticks": false
+  },
+  "quality": {
+    "strict": false,
+    "min_score": 80,
+    "max_piece_sec": 3.6,
+    "target_avg_sec": 2.8,
+    "min_footage_share": 0.15,
+    "max_text_share": 0.15,
+    "max_footage_share": 0.5,
+    "qc_strict": false
+  },
+  "footage": {
+    "max_scene_share": 0.4,
+    "max_group_share": 0.5,
+    "min_need": 2
+  },
+  "generate": {
+    "enabled": false,
+    "max_clips": 2,
+    "min_need": 3,
+    "model": "gemini-omni-1.1-flash",
+    "resolution": "720p"
+  },
+  "plan": {
+    "enabled": true,
+    "max_footage_share": 0.35
+  },
+  "chrome": true,
+  "images": {
+    "enabled": true,
+    "max_per_video": 6
+  }
 }

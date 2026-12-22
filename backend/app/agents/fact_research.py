@@ -1,3 +1,4 @@
+import concurrent.futures as cf
 from typing import List
 
 import requests
@@ -11,10 +12,29 @@ from ..tools.search import web_search
 WIKI_API = "https://en.wikipedia.org/w/api.php"
 HEADERS = {"User-Agent": "agency-video-pipeline/0.1 (personal research project)"}
 MAX_TEXT, MAX_KEPT = 6000, 8
+WEB_NEEDED_BELOW, WEB_MAX_QUERIES = 4, 2  # use the web only when Wikipedia gave fewer than 4 pages, and at most 2 queries
+WEB_TIMEOUT, WEB_MAX_FAILS = 12, 2  # seconds per web call; stop trying the web after this many failures
 
 
 class ResearchError(RuntimeError):
     pass
+
+
+def _wait_for_internet(host: str = "en.wikipedia.org", limit: int = 180) -> bool:
+    """Wait until the research sites can be reached. Returns False if they cannot within `limit` seconds."""
+    import socket
+    import time
+    waited = 0
+    while waited <= limit:
+        try:
+            socket.create_connection((host, 443), timeout=8).close()
+            return True
+        except OSError:
+            if waited == 0:
+                print("          cannot reach the research sites; waiting for the internet...", flush=True)
+            time.sleep(10)
+            waited += 10
+    return False
 
 
 class QueryPlan(BaseModel):
@@ -64,10 +84,24 @@ def gather(plan: QueryPlan):
         sources.append(s)
         return True
 
-    def safe(label, fn, *a):
+    fails = {"web": 0}
+
+    def safe(label, fn, *a, web=False):
+        if web and fails["web"] >= WEB_MAX_FAILS:
+            return None  # web search keeps failing: stop wasting minutes on it
         try:
-            return fn(*a)
+            if not web:
+                return fn(*a)
+            ex = cf.ThreadPoolExecutor(max_workers=1)
+            try:
+                return ex.submit(fn, *a).result(timeout=WEB_TIMEOUT)
+            finally:
+                ex.shutdown(wait=False)  # do not wait for a stuck request
         except Exception as e:
+            if web:
+                fails["web"] += 1
+                if fails["web"] == WEB_MAX_FAILS:
+                    warnings.append("web search failed twice; skipping the web for this run")
             warnings.append(f"{label}: {type(e).__name__}: {str(e)[:120]}")
             return None
 
@@ -75,15 +109,19 @@ def gather(plan: QueryPlan):
         page = safe(f"wikipedia '{title}'", wiki_page, title)
         if page and add(page):
             wiki_count += 1
+    web_used = 0
     for q in plan.queries[:5]:
         if wiki_count < 6:
             for t in safe(f"wikipedia search '{q}'", wiki_search, q) or []:
                 page = safe(f"wikipedia '{t}'", wiki_page, t)
                 if page and add(page):
                     wiki_count += 1
-        for r in safe(f"web '{q}'", web_search, q, 4) or []:
+        if wiki_count >= WEB_NEEDED_BELOW or web_used >= WEB_MAX_QUERIES:
+            continue  # the encyclopedia already covers it: no need to hit the search engines
+        web_used += 1
+        for r in safe(f"web '{q}'", web_search, q, 4, web=True) or []:
             add({"type": "web", "title": r["title"], "url": r["url"], "text": r["snippet"]})
-        for r in safe(f"arxiv '{q}'", arxiv_search, q, 2) or []:
+        for r in safe(f"arxiv '{q}'", arxiv_search, q, 2, web=True) or []:
             add({"type": "paper", "title": r["title"], "url": r["url"], "text": r["snippet"]})
     return sources, warnings
 
@@ -107,6 +145,8 @@ def write_notes(topic: str, sources: list[dict]) -> str:
         SystemMessage(content=(
             "Write factual bullet notes for a video script on the topic, using ONLY the sources. "
             "Tag every bullet with its source id like [S2]. Copy numbers, dates and names exactly. "
+            "Put most of the bullets on how and why the thing works, in the order a learner needs them. "
+            "History, people, trademarks and ownership get at most two bullets in total. "
             "If sources disagree, say so. Do not add anything the sources do not say. At most 450 words.")),
         HumanMessage(content=f"Topic: {topic}\n\nSources:\n{blob}"),
     ]))
@@ -118,6 +158,9 @@ def build_research(topic: str) -> dict:
                                "queries and likely Wikipedia article titles that cover the key concepts.")),
         HumanMessage(content=f"Topic: {topic}"),
     ])
+    if not _wait_for_internet():
+        raise ResearchError("No internet connection: Wikipedia could not be reached for 3 minutes. "
+                            "Reconnect and run the same command again.")
     sources, warnings = gather(plan)
     kept = filter_relevant(topic, sources) if sources else []
     if not kept:

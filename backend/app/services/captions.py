@@ -2,13 +2,15 @@ from ..motion.theme import THEMES
 
 SIZES = {"9:16": (1080, 1920), "16:9": (1920, 1080)}
 
+# "font" is the name of a font installed on the computer (libass looks it up by name).
+# For example "Montserrat ExtraBold" once Montserrat is installed in Windows.
 STYLES = {
     "shorts": {"theme": "neon", "size": 80, "max_words": 3, "max_chars": 16,
                "upper": True, "margin_v": 0.30, "outline": 7},
     "doc": {"theme": "doc", "size": 54, "max_words": 7, "max_chars": 42,
             "upper": False, "margin_v": 0.07, "outline": 4},
-    "ref": {"theme": "ref", "size": 78, "max_words": 3, "max_chars": 16,
-            "upper": True, "margin_v": 0.30, "outline": 7},
+    "ref": {"theme": "ref", "size": 84, "max_words": 3, "max_chars": 14,
+            "upper": True, "margin_v": 0.30, "outline": 8, "font": "Arial"},
 }
 
 BREAKS = (".", ",", "!", "?", ";", ":")
@@ -22,7 +24,7 @@ ScaledBorderAndShadow: yes
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Cap,Arial,{size},&H00{text},&H00{text},&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,{outline},0,2,60,60,{margin_v},1
+Style: Cap,{font},{size},&H00{text},&H00{text},&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,{outline},0,2,60,60,{margin_v},1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
@@ -62,7 +64,7 @@ def build_ass(words: list[dict], aspect: str = "9:16", style: str = "shorts") ->
     th = THEMES[st["theme"]]
     W, H = SIZES[aspect]
     accent = _bgr(th["accent"])
-    header = HEADER.format(W=W, H=H, size=st["size"], text=_bgr(th["text"]),
+    header = HEADER.format(W=W, H=H, font=st.get("font", "Arial"), size=st["size"], text=_bgr(th["text"]),
                            outline=st["outline"], margin_v=int(H * st["margin_v"]))
 
     def clean(t: str) -> str:

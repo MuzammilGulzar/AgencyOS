@@ -1,0 +1,33 @@
+# Reference videos studied (2026-12-19). Study for structure only; never copy a channel's wording, pictures, handle or branding.
+Kit made with tools/ref_sheet.py. vid1 and vid3 reported exactly 2.0 s per "shot": that is the tool's fallback (one frame every 2 s), so their true cut rate is unknown; each frame is a different build state.
+
+| id | length | style | notes |
+|---|---|---|---|
+| vid1 | 133 s | dark UI-explainer, Hinglish, no face | "Layer N of 8" chip; big serif headline with ONE accent-coloured italic word; diagram BUILT step by step (boxes, arrows, tool logos); chat bubbles (question -> wrong answer in red -> label word like "hallucination"); counter 1 -> 10,000 with grid of "hi" chips and a rising bill bar; checklist and final summary grid; end card |
+| vid3 | 88 s | dark+yellow, English, small face-cam bottom | step chips ("03 - Local"); real app-window mockups (Claude app tabs, folder picker); tool list rows highlighting one by one; prompt panel with the key line highlighted in yellow; waveform; before/after drafts; follow card; word-by-word serif captions, current word accent |
+| vid2 | 71 s | dark teal + grid floor, Hinglish, creator card | 9 long shots (4-5 s, one 19 s hook, one 18 s end); phone/tablet app-screen mockups; step counter "SCREEN 04 / 12" with 12 boxes lighting up; progress bar on top; chip headers ("MAREEZ KE LIYE 3") |
+| vid4 | 43 s | light cream + red accent, face-cam top/bottom | 9 shots 2.7-8.6 s; cards that look like real YouTube video cards (thumbnail, title, channel) for each recommendation; "VIDEO 1 OF 3" chips; 3-box process flow; thin red progress bar on top; stacked cards; final CTA card |
+
+Shared patterns: (1) every picture is a topic-specific mock-up with REAL words (a chat, a prompt, an app screen, a flow of named boxes), not a generic icon; (2) built progressively, one element per spoken phrase; (3) a section chip or step counter plus progress bar tells the viewer where they are; (4) one accent colour, one accent word per headline; (5) a concrete example (a leave-policy question, a clinic app) carried through the video; (6) captions word by word, current word highlighted; (7) small corner watermark; end card; (8) audio level steady (about -14 to -17 dB, no spikes, no sound effects heard in the level trace).
+Gap versus our engine: we only have icon badges and plain boxes. Missing building blocks: chat bubbles, prompt/code panel with highlighted line, app/phone mock-up, progressive node-and-arrow diagram with named boxes, counter plus grid, checklist, step chip plus progress bar, card stack, before/after, end card.
+
+## Batch 2 (2026-12-19)
+| id | length | style | notes |
+|---|---|---|---|
+| vid5 | 96 s | dark purple, Hinglish maths trick, small stick-figure presenter bottom-left | one worked example carried through 5 examples; the sum is built digit by digit (zeros struck through, partial results appear, decimal point moves); a side panel "100 METHOD" fills in the same steps as a fraction; chip "EXAMPLE 03"; plain caption under the sum; follow end card. Tool fell back to 2 s sampling (cut rate unknown) |
+| vid6 | 76 s | neon grid-floor, colour per step (red, blue, green), English | 10 real shots: 1 s, 12 s, 17 s, 4 s, 1 s, 4 s, 7 s, 7 s, 18 s, 4 s (long shots hold a continuing animation); "$0" price tag hook; STEP 01/02/03 chip plus giant ghost numeral; app icons as rounded tiles; laptop window mock-up with typed prompt and a cursor clicking "Approve"; phone mock-up holding ONE object that changes; style-sheet card with "Saved as a rule" badge; word-box kinetic captions (white box per word, current word yellow); DM/CTA card |
+Audio for both: steady about -15 to -16 dB, no spikes.
+
+## video_generation_profile.json (owner's creative-direction profile, uploaded 2026-12-19)
+Profile "faceless_documentary_explainer" v1.0.0. Key requirements to honour when we proceed:
+- Style: professional, cinematic, graphics-heavy, realistic, modern documentary; inspiration only (Dhruv Rathee, Curious Cobra, Willpower Star, GreatIdeas Great Life), original identity, no copying.
+- Avoid: basic slideshow, repetitive generic stock, unmotivated zooms, decorative visuals, long static holds, template repetition, visuals contradicting narration, overcrowded graphics, fake-looking AI imagery where realism is needed.
+- Preferred material: relevant stock video, realistic AI video when practical, AI stills with parallax, layered motion graphics, ANIMATED MAPS, ANIMATED TIMELINES, charts (only with sourced data), process diagrams, kinetic typography, callouts/arrows/annotations, designed animated backgrounds, archival material with provenance. Do not present AI imagery as authentic archival footage.
+- CONTINUOUS VISUAL COVERAGE: no empty/black screen, max 1.0 s unintentional gap, intentional dark scene must still carry designed information; fallback order: matching footage -> alternative footage -> AI video -> still with controlled motion and layers -> programmatic graphic/diagram -> designed animated background. RENDER GATE: a validated coverage report for the current timeline and assets must exist before rendering; block render on failure; invalidate report when timeline/assets change; post-render coverage QC; on an unrepairable gap fail the render and list scene IDs and timestamps.
+- Formats: Shorts 9:16 1080x1920 (hook, context/question, explanation/reveal, conclusion); long-form 16:9 1920x1080 (chapters, developed sequences, detailed maps/diagrams).
+- Audio/timing: actual voice alignment is the timing authority; music below narration with ducking; no clipping, unintended silence or abrupt cuts.
+- Resources: Windows, ~8 GB RAM, no GPU, no Blender, prefer free/open source; hybrid pipeline (stock + generated stills + programmatic graphics + selective AI video); cache, hash-based invalidation, reuse unchanged segments, bounded concurrency, track agent time/retries.
+- QC: inspect the actual rendered video: file integrity, duration, resolution, fps, codecs, A/V sync, clipping, silence, black/blank/frozen frames, missing assets, broken transitions, unreadable graphics; bounded repair and re-render; fail QC if mandatory items remain.
+- Deliverables: final video, subtitles, thumbnail, title+description, attribution manifest, QC report.
+- Principle: improve existing agents rather than replace; deterministic code for deterministic work.
+Tension to resolve with the owner before building: the six reference videos are tech/UI explainers (mock-ups of chats, prompts, apps, flows), while the profile asks for realistic documentary (footage, maps, timelines). Probably two visual "families" chosen by topic.

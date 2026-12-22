@@ -1,178 +1,85 @@
-# Faceless video engine: project context
+# CLAUDE.md: project memory for the faceless video engine
 
-This is the owner's existing AI video production engine. It turns a topic into a researched,
-fact-checked, narrated, captioned, faceless video. Shorts work today; long-form documentaries are
-next. Extend it incrementally. Do not rebuild it, and do not rename existing functions or break
-existing interfaces without a strong reason and the owner's approval.
+Read this first, then STATUS.md (current state, problems, next goals). Update both at the end of every work session.
 
-@STATUS.md
+## What this project is
+An automated faceless video engine. A topic goes in; a researched, fact-checked, narrated, captioned MP4 and its
+packaging come out. Shorts (9:16, 30-90 s) first; long-form (16:9, 8-40 min) only after Shorts are good. The look is
+a documentary explainer in the spirit of Dhruv Rathee, Curious Cobra, Willpower Star and Great Ideas Great Life:
+original, never a copy of any channel's visuals, wording or branding. English now; Hinglish later (the `language`
+setting exists). The owner will record their own voice later; keep the current TTS voice for now.
 
-## 1. What we are building
+## The owner's two briefs (binding; they define "good")
+1. **AI Documentary Scriptwriter Agent**: Shorts shape HOOK > CURIOSITY > CONTEXT > REVELATION > PAYOFF > ENDING;
+   conversational, no filler or generic AI language, no clickbait; verified facts only; production-ready scene output
+   with separate narration, visual, motion and audio fields; configurable format, duration, language, tone, audience.
+   Long-form (COLD OPEN > ... > CONCLUSION) WAITS until Shorts are finished.
+2. **AI Visual Scene Director Agent**: understand the narration before designing the scene; visuals explain, not
+   decorate; image prompt and video prompt kept separate; camera movement and subject motion separate; continuity and
+   one visual identity; no repeated visuals; validate before returning; machine-readable JSON.
+Both are implemented for Shorts by extending the existing agents, NOT by building a new pipeline.
 
-An original faceless format: a documentary mixed with a modern educational explainer. The owner takes
-creative inspiration from four channels (Dhruv Rathee, The WillPower Star, The Curious Cobra, Great
-Ideas Great Life) but does NOT want to copy any of them: no copied branding, footage, voice, music or
-layouts. Claude cannot watch videos, so the written brief below is the source of truth. If you need to
-know what a reference looks like, ask for screenshots, a `tools.style_pack` report or a description.
-Never invent facts about the reference channels.
+## Other binding rules
+- Facts, statistics and dates are verified. Never invent numbers.
+- Footage is used only where a scene NEEDS it (`services/flow.py footage_need`, at most ~40% of scenes); everything else is a drawn graphic on the plain background. Every second must be need-based.
+- Prefer footage, animated diagrams, maps, timelines and charts over text cards. Review real rendered videos after
+  each phase. Typography follows Instagram Reels / Shorts conventions.
+- Preserve existing architecture, function names and interfaces. No Blender. No local AI-video requirement.
+- Open-source and locally runnable first; say clearly when something is free but proprietary.
+- Work phase by phase, with the owner's approval before each phase. Do not rewrite working code without a strong reason.
+- The graphics must match what the narrator says at the moment he says it.
 
-Qualities: cinematic but informative, realistic not cartoonish, motion-heavy not static, visually rich
-but not cluttered, easy to understand. It must never feel like a slideshow with AI narration: every
-visual needs a purpose tied to what the narration is explaining.
+## Environment
+Windows 10, PowerShell, Python 3.12, venv. Project `C:\\Users\\HP\\Desktop\\agency\\backend` (run from `backend`).
+i5-8250U, 7.9 GB RAM, MX110 2 GB. No torch, no GPU generation. Gemini via langchain; keys in `backend/.env`
+(MODEL_NAME, optional MODEL_FALLBACK, GOOGLE_API_KEY, Pixabay/Pexels keys). NEVER paste or commit `.env`; check any
+file shared for keys. The owner's script is named `run_shorts.py` (docs may say `run_short.py`).
 
-Formats (both must be designed in from the start, never bolted on later):
-- Shorts: 30-90 s, vertical 9:16. Immediate hook, question or surprising fact, quick context, main
-  explanation, reveal or conclusion. Fast pacing, but always understandable.
-- Long-form: 8-40 min, landscape 16:9. Hook, context and background, main narrative, deeper
-  explanation and analysis, major revelation or turning point, conclusion. No "Hello everyone".
+## Pipeline (plain Python in `app/pipeline/short.py`; each stage caches to `production/runs/<slug>/`)
+research -> script -> fact check -> storyboard (director) -> merge short beats (`pacing.py`) -> voice and timing
+(`narrate`, Whisper word timestamps in `audio/words.json`) -> cut scenes to sentences (`services/split.py`) -> beat plan
+(`beat_planner.py`, `motion/registry.py enforce`) -> footage plan and fetch (`scout.py`, `footage.py`) -> graphics
+(`motion_designer.py`, then `datacheck`, `sanitize_spec`, `fit_spec`) -> narration cues (`services/cues.py`) ->
+`production_script.json` (`services/scriptsheet.py`) -> captions (ASS) -> assemble (`assembler.py`, `render.py`,
+`sound.py`) -> packaging. Deleting a stage's file in the run folder redoes that stage. LangGraph in `graph/builder.py`
+is legacy and unused.
 
-Visual vocabulary (the engine chooses per narration segment, based on what is being explained):
-cinematic footage and B-roll; historical and reconstruction visuals (always labelled "illustrative
-reconstruction", never passed off as real footage); animated maps (zoom, routes, borders, labels);
-data charts (bars, lines, donut, comparisons, counters); animated process diagrams and flowcharts;
-timelines; comparison graphics (then/now, A vs B); document and evidence graphics (real documents
-only); kinetic typography and callouts. TEXT CARDS ARE THE WEAKEST VISUAL: use them sparingly. The
-owner has explicitly asked for fewer text cards and more footage, diagrams, maps, timelines and charts.
+## File map
+- `app/core/llm.py`: the ONLY place that calls the text model (the one other outside call is `services/aigen.py`, optional video generation, OFF by default). Disk cache (`production/llm_cache`), free preflight, circuit
+  breaker (stop after 2 failures in a row), 40-request cap, no hidden retries, model fallback, request counter.
+- `app/agents/`: `style_script.py` (scriptwriter + `scriptcheck`), `fact_research.py`, `verifier.py`, `beat_planner.py`,
+  `scout.py`, `footage.py`, `motion_designer.py`, `pacing.py`, `assembler.py`. Owner's files not in every copy:
+  `director.py`, `voiceover.py`, `packager.py`, `producer.py`.
+- `app/services/`: `split`, `cues`, `fit`, `datacheck`, `scriptcheck`, `scriptsheet`, `captions`, `sound`, `stock`;
+  owner's: `tts`, `align`, `factcheck` (number guard `sanitize_spec`), `tools/search.py`, `styles`.
+- `app/motion/`: `theme` (TYPE scale, themes), `utils` (Ctx, safe zones), `templates` (title_card, big_number,
+  bullet_reveal, bar_chart, cta_card, diagram[flow, fan_in, fan_out, pick, compare], timeline, donut, line_chart),
+  `registry` (visual rules), `render` (frames to FFmpeg, punch-in zoom).
+- `app/graph/video_models.py`: Pydantic models (Scene, Storyboard, Beat, BeatPlan, MotionSpec, ...).
+- `ref_style.json`: script, pacing and sound settings. `tools/review.py`: report and contact sheet for a run.
 
-Typography: a small consistent system (candidates: Inter, Manrope, IBM Plex, Montserrat, Archivo,
-Oswald, Source Serif; all open-licensed, verify each). Defined styles for section titles, headlines,
-emphasis, statistics, map labels, chart labels, dates, captions, source credits, subtitles. Animation
-must aid comprehension, not decorate. Layout: safe margins, hierarchy, contrast; the same graphics
-must adapt to 16:9 and 9:16 (not just crop).
+## Conventions
+- Give the owner WHOLE files to replace, never partial pastes; list exactly which files changed.
+- Make ONE well-thought change, not a series of patches. Do not touch `short.py` unless necessary.
+- Never spend model requests casually: the free tier is 20 per day per model and a video costs about 15. Prefer plain-code
+  checks to model calls; batch calls; cache. Say what a change costs in requests.
+- Verify before claiming: run tests, render frames, say plainly what was NOT tested (the sandbox cannot run the owner's
+  full pipeline, models, or live APIs).
+- Hand-written word lists (`fit.py`, `scriptcheck.py`) must be general, not copied from one video.
 
-Editing and sound: transitions follow meaning (match cuts, map-zoom, whip, dissolve for emotional
-moments, hard cuts for energy). Pacing follows the story (slow before a revelation). Music is not at
-constant intensity; silence or a dip at revelations; SFX synced to graphics; narration always clear.
+## Commands
+`python run_shorts.py "topic"` (add `full`). Review: `python tools/review.py "<topic or slug>"`.
+Tests: `python -m tests.test_beats | test_typography | test_cues | test_fit | test_script | test_footage`.
 
-Languages: English now. Hinglish later. Keep a `language` setting in the style config and avoid
-hard-coding English assumptions (fonts, Whisper model `base.en`, TTS voices) where it is cheap not to.
-Voice: the current TTS voice is temporary and the owner will improve it later. The owner plans to
-record their own voice, so `narrate()` must eventually accept a supplied audio file (skip TTS, align
-the audio to the script). Do not spend effort on voice quality now.
+## Rules added 2026-12-19
+- Plan before making: `app/agents/video_planner.py` decides every piece's picture (form, noun labels from the narration, meaningful icons, footage yes/no) BEFORE footage is searched or graphics are drawn; code checks the plan and it drives the later stages. `PLAN_ONLY=1` stops after writing `video_plan.md`.
+- Never add a sound on every animated step. The step "pop" is off; one soft whoosh per story part at most.
+- Labels are nouns the narrator says, never verbs, adverbs or fragments. Diagram boxes carry icons. Do not reuse a stale `graphics.json` for a new design: plan mode caches only data pieces in `graphics_data.json`.
+- Render gate: never render without `verify_coverage` passing; never silently export a video with a visual gap. Check the finished file with `post_render_qc`.
+- Text pictures (chat, panel, checklist) use only words from the narration; carried elements are never re-animated.
 
-## 2. Hard constraints
-
-- Hardware: Windows 10, Intel i5-8250U, 7.9 GB RAM, NVIDIA MX110 with 2 GB VRAM. CPU only.
-  Local generative image/video models are NOT feasible. Do not add dependencies that need a GPU,
-  PyTorch-sized installs or more RAM than this machine has, unless optional and clearly flagged.
-  A provider-switch pattern (like `core/llm.py`, `services/tts.py`) is how to leave room for a future
-  generator. No Blender. Do not make local AI video generation a requirement.
-- Python 3.12.5, PowerShell, venv at `agency/venv`. Run everything from `agency/backend/`.
-  Modules run as `python -m tests.test_x` or `python -m tools.audit` (no `.py` suffix).
-- Prefer open-source, locally executable tools. Distinguish genuinely open-source software from
-  free-but-proprietary services (Pexels/Pixabay footage, Edge TTS, the Gemini API are not open source).
-- LLM: Google Gemini via `langchain-google-genai`. The model name comes from `MODEL_NAME` in
-  `backend/.env`. The 3.x models have been flaky (503/504/dropped connections); `gemini-2.5-flash` is the
-  stable fallback. Free-tier quota is limited: cache everything and avoid redundant model calls.
-  Gemini returns `.content` as a list of blocks for some models: always wrap in `text_of(...)`.
-- Secrets live in `backend/.env`. Never print, log, commit or paste its contents. (The owner once pasted
-  an API key in a screenshot; do not repeat secrets back.)
-- A full short currently takes about 9 minutes end to end (about 530 s measured), mostly LLM calls and
-  Piper/Kokoro/Whisper on CPU. Test pieces in isolation using the saved files in
-  `production/runs/<slug>/` instead of re-running the whole pipeline.
-
-## 3. Integrity rules (non-negotiable)
-
-- Never invent facts, statistics, dates, quotations, documents or screenshots. Every number, date and
-  name on screen or in narration must trace to the research sources (`research.json`).
-- Evidence/document graphics must come from real files with a recorded source and licence. If a
-  required source or dataset is missing, fall back to a different visual; never fake it.
-- Distinguish established fact, interpretation and speculation in scripts; hedge simplified analogies.
-- Label AI or illustrative reconstructions as such on screen.
-- Credit stock footage (Pexels/Pixabay ask for it). Record the licence of every third-party asset.
-  Known licences: Natural Earth data is public domain; Fluent Emoji is MIT; Depth Anything V2 Small is
-  Apache 2.0 (Base/Large/Giant are CC-BY-NC, do not use); FLUX/Wan are Apache 2.0 but out of scope on
-  this hardware; PDF libraries can be copyleft (PyMuPDF is AGPL), check before adding any.
-- Map borders: disputed boundaries need a deliberate, documented policy. Ask the owner before building.
-- Titles and descriptions must never claim a runtime or content the video does not have.
-
-## 4. Architecture (preserve these names)
-
-Everything is under `backend/`. Pipeline entry: `python run_short.py "topic" [full]` calls
-`app.pipeline.short.make_short(topic, style_name=None, preview=True)`.
-
-| Area | Module | Key function(s) |
-|---|---|---|
-| LLM | `app/core/llm.py` | `get_llm()`, `text_of(message)` |
-| Style config | `app/styles.py`, `styles/ref_style.json` | `load_style(name)` (env `STYLE`) |
-| Research | `app/agents/fact_research.py` | `build_research(topic)` returns `{topic, queries, warnings, sources[{id,type,title,url,text}], notes}`; raises `ResearchError`. Uses the Wikipedia API directly plus DuckDuckGo and arXiv, an LLM relevance filter, and source-tagged notes |
-| Script | `app/agents/style_script.py` | `write_script(topic, research, style, kind="short")`; `kind="long"` raises NotImplementedError (Phase 4) |
-| Fact check | `app/agents/verifier.py`, `app/services/factcheck.py` | `verify_script(script, research, max_repairs)` returns `(script, report)`; `sanitize_spec(spec, context, title)`; `numbers_in`, `significant` |
-| Direction | `app/agents/director.py`, `producer.py` | `direct(topic, kind, script, pacing)` returns a `Storyboard`; `producer.build(kind, board, shot_list)` builds the scene dict list |
-| Voice and timing | `app/agents/voiceover.py`, `app/services/tts.py`, `app/services/align.py` | `narrate(data, out_dir, gap)`, `synthesize(text, wav, gap)`, `scene_bounds`, `caption_words` (strictly increasing starts), `transcribe_words` |
-| Footage | `app/agents/scout.py`, `footage.py`, `app/services/stock.py` | `plan_footage(data)`, `fetch_footage(data, plan, out_dir)`, `search_clips`, `download` |
-| Graphics design | `app/agents/motion_designer.py` | `design_graphics(scenes)` returns a `MotionPlan` (an LLM picks a template and fills its fields) |
-| Motion engine | `app/motion/render.py`, `templates.py`, `theme.py`, `utils.py` | `render_scene(template, params, duration, aspect, out_path, theme, fps, preview)`; `TEMPLATES` registry: title_card, big_number, bullet_reveal, bar_chart, cta_card. Pillow draws frames, piped to FFmpeg. Themes: neon, doc, ref. Short scenes (< 2.2 s) get a faster animation clock |
-| Captions | `app/services/captions.py` | `build_ass(words, aspect, style)` (animated word highlight, ASS format; styles shorts, doc, ref) |
-| Assembly and sound | `app/agents/assembler.py`, `app/services/sound.py` | `assemble(data, out_path, ass_file, style, preview, polish, profile)`, `credits(data)`, `build_bed` (synthetic music pad plus whooshes, sidechain-ducked, xfade transitions) |
-| Packaging | `app/agents/packager.py` | `package(topic, kind, script, duration)`, `render_markdown` |
-| Models | `app/graph/video_models.py` | Pydantic: Storyboard/Scene, Shot/ShotList, Packaging, ScoutPlan, MotionSpec/MotionPlan |
-| Legacy | `app/graph/builder.py`, `state.py`, `agents/cinematographer.py` | LangGraph blog pipeline and older script graphs. Working; keep. `researcher` in builder.py is the old research node; the short pipeline now uses `fact_research.build_research`. The cinematographer is unused by the short pipeline |
-
-Other folders: `tools/` (analyze_reference, analyze_speech, style_pack, audit, voice_lab; review once
-created), `tests/` (ad-hoc scripts run as modules, not a pytest suite), `assets/` (voices, optional
-fonts `head.ttf` `body.ttf` `mono.ttf`), `production/` (generated output and cache; gitignore it).
-`app/main.py` is empty: there is no FastAPI yet, and no frontend.
-
-Per-run cache: `production/runs/<slug>/` holds research.json, research.md, script.txt, claims.json,
-storyboard.json, timed.json (voice and timing), audio/voice.wav + words.json, scout.json, clips/,
-graphics.json, visual_guard.json, captions.ass, video/preview.mp4|final.mp4, packaging_base.md,
-packaging.md, scenes.json. Each pipeline step is skipped if its file exists, so delete a file to redo that
-step (and the steps after it). The voice cache is invalidated by a `tts_tag` when voice settings change.
-When the fact-check repairs a script, the pipeline deletes the dependent caches itself.
-
-Technical facts worth knowing:
-- Whisper timing: `faster-whisper` is fed audio decoded by the bundled FFmpeg (`_load_audio`), because
-  its normal path crashes with the installed PyAV (19.x). Default model `base.en` (English only).
-- FFmpeg comes from `imageio_ffmpeg`. Verified filters: xfade, sidechaincompress, loudnorm, ass, zoompan,
-  gblur, overlay. Windows paths inside filter strings are escaped by `_filter_path`.
-- TTS engines: `piper` | `kokoro` | `edge`, chosen by `TTS_ENGINE`. Kokoro model files live in
-  `assets/voices/kokoro/`. The pipeline speaks sentence by sentence with a configurable pause.
-- Transient API errors (503, 504, 429, timeouts) are retried by `attempt()` in `pipeline/short.py`;
-  real bugs are not retried.
-- `Ctx` (motion/utils.py) scales sizes by `u`, so templates render at half-size previews too.
-- Web search (DuckDuckGo via `ddgs`) often times out or returns nothing; Wikipedia is the reliable source.
-
-## 5. Conventions
-
-- Small functions, type hints, plain Python. Structured LLM output via Pydantic models; all fields
-  required (no defaults) so the model fills them. Cache expensive outputs to JSON.
-- New capabilities go in new modules/templates registered in existing registries (`TEMPLATES`, style
-  JSON, provider switches), not in rewrites of working files.
-- Every visual feature must work for both 9:16 and 16:9 and for both `short` and `long`. Take `aspect`
-  and `kind` as parameters; use relative layout (the `u` unit and fractions), never hard-coded pixels.
-- Never trust the LLM for arithmetic, timing or numbers: compute in code and verify with code.
-- Avoid silent failure: print what was skipped and why (search failures, dropped items, fixed specs).
-- Add a test script in `tests/` for each feature that runs without model calls where possible.
-- Give whole-file replacements when a change touches several places; partial patches caused bugs before
-  (a recursion bug from a bad paste in `short.py`, a stale function signature in `voiceover.py`).
-
-## 6. How to work with the owner
-
-- The owner is learning. Explain what you change and why, briefly and in plain language.
-- Work phase by phase (see STATUS.md). Before each phase, state the file-level plan and wait for
-  approval. Do not start the next phase until the owner has reviewed real rendered videos from the
-  current one and approved.
-- After each phase, run the review tooling, tell the owner exactly what to watch for, and ask for their
-  verdict. Be honest about what is untested: never claim a feature works unless you ran it. You cannot
-  watch video: say so, and rely on reports, contact sheets and the owner's description.
-- Prefer targeted edits. Keep existing function names and signatures. If a signature must change, keep
-  backward compatibility (new optional parameters with defaults).
-- Be economical with LLM calls and with the owner's tokens: short answers, no recaps of the obvious.
-- Commit often to git, one commit per working step.
-
-## 7. Common commands (from `backend/`)
-
-```
-python run_short.py "topic"            # preview (half-size) render, cached per step
-python run_short.py "topic" full       # full-size render
-python -m tools.audit                  # environment and code inventory -> production/audit_report.txt
-python -m tools.review <slug>          # review report and contact sheet (create tools/review.py first)
-python -m tests.test_research "topic"  # research only
-python -m tests.test_templates         # render the motion templates (no model calls)
-python -m tools.style_pack "video.mp4" name   # measure a reference video for style
-```
-
-Environment variable names (values are secret, never print them): GOOGLE_API_KEY, MODEL_NAME,
-PIXABAY_API_KEY or PEXELS_API_KEY (optional STOCK_PROVIDER), TTS_ENGINE, KOKORO_VOICE, KOKORO_SPEED,
-PIPER_VOICE, WHISPER_MODEL, STYLE.
+## Real pictures for nouns (owner's requirement, 2026-12-21)
+- When a label names a real thing, the picture should be a real image of it, not a drawn icon: "brain" -> a brain image (PNG), "network" -> a network image, a named scientist -> an image of that person, a microscope -> a microscope.
+- Drawn icons (app/motion/icons.py) stay as the fallback when no good image is found. Never leave a slot empty.
+- Images must come from sources with a clear licence (Wikimedia Commons, Openverse, NASA and similar public-domain archives; Pexels/Pixabay for stock). Keep the source, author and licence for every image in attribution.json. A named person is shown ONLY if an openly licensed portrait exists; otherwise draw a neutral silhouette with the name.
+- Cache every image by search term; never fetch the same term twice. The plan decides which labels get images (planner field `image_query`), plain code fetches and checks them (size, aspect, not a logo or text page).
